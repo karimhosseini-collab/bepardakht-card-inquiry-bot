@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sqlite3
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS batches (
+    batch_no INTEGER PRIMARY KEY,
+    input_file TEXT NOT NULL,
+    input_sha256 TEXT NOT NULL,
+    row_count INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    output_file TEXT,
+    error TEXT
+)
+"""
+
+
+def file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def connect(work: Path) -> sqlite3.Connection:
+    work.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(work / "state.sqlite3")
+    db.execute(SCHEMA)
+    db.commit()
+    return db
+
+
+def prepare(source_file: Path, work: Path, batch_size: int = 30) -> None:
+    if not 1 <= batch_size <= 30:
+        raise ValueError("اندازه بسته باید بین ۱ تا ۳۰ باشد.")
+    if not source_file.is_file():
+        raise FileNotFoundError(source_file)
+
+    workbook = load_workbook(source_file, read_only=True, data_only=True)
+    sheet = workbook[workbook.sheetnames[0]]
+    iterator = sheet.iter_rows(values_only=True)
+    header = next(iterator, None)
+    if header is None:
+        workbook.close()
+        raise ValueError("فایل اکسل خالی است.")
+
+    batch_dir = work / "batches"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    digest = file_hash(source_file)
+    db = connect(work)
+    batch_no = 0
+    pending = []
+
+    def save_batch(rows: list[tuple]) -> None:
+        nonlocal batch_no
+        if not rows:
+            return
+        batch_no += 1
+        existing = db.execute(
+            "SELECT input_sha256 FROM batches WHERE batch_no=?", (batch_no,)
+        ).fetchone()
+        if existing:
+            if existing[0] != digest:
+                raise RuntimeError(
+                    "فایل اصلی با اجرای قبلی متفاوت است؛ برای فایل جدید پوشه کاری جدا بسازید."
+                )
+            return
+
+        filename = f"batch_{batch_no:06d}.xlsx"
+        output = Workbook()
+        target = output.active
+        target.title = (sheet.title or "Sheet1")[:31]
+        target.append(list(header))
+        for row in rows:
+            target.append(list(row))
+        target.save(batch_dir / filename)
+
+        db.execute(
+            """INSERT INTO batches
+               (batch_no,input_file,input_sha256,row_count,status)
+               VALUES (?,?,?,?,?)""",
+            (batch_no, filename, digest, len(rows), "ready"),
+        )
+        db.commit()
+
+    for row in iterator:
+        if row is None or all(value is None for value in row):
+            continue
+        pending.append(tuple(row))
+        if len(pending) == batch_size:
+            save_batch(pending)
+            pending = []
+    save_batch(pending)
+    workbook.close()
+
+    total_rows = db.execute("SELECT COALESCE(SUM(row_count),0) FROM batches").fetchone()[0]
+    total_batches = db.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+    db.close()
+    if total_rows == 0:
+        raise ValueError("فایل اکسل ردیف داده ندارد.")
+    print(f"ردیف‌های داده: {total_rows:,}")
+    print(f"بسته‌ها: {total_batches:,}")
+    print(f"مسیر بسته‌ها: {batch_dir}")
+    print("این مرحله فقط فایل‌ها را آماده کرده و چیزی به پرتال ارسال نمی‌کند.")
+
+
+def merge(work: Path, output_file: Path) -> None:
+    output_dir = work / "outputs"
+    files = sorted(output_dir.glob("batch_*.xlsx"))
+    if not files:
+        raise FileNotFoundError(f"هیچ فایل خروجی در {output_dir} یافت نشد.")
+
+    result = Workbook()
+    target = result.active
+    target.title = "نتیجه نهایی"
+    header_written = False
+    row_count = 0
+
+    for path in files:
+        workbook = load_workbook(path, read_only=True, data_only=True)
+        sheet = workbook[workbook.sheetnames[0]]
+        for index, row in enumerate(sheet.iter_rows(values_only=True)):
+            if index == 0:
+                if not header_written:
+                    target.append(list(row))
+                    header_written = True
+                continue
+            target.append(list(row))
+            row_count += 1
+        workbook.close()
+
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    result.save(output_file)
+    print(f"تعداد فایل‌های تجمیع‌شده: {len(files):,}")
+    print(f"تعداد ردیف‌های داده: {row_count:,}")
+    print(f"فایل نهایی: {output_file}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ابزار آماده‌سازی فایل‌های بات به‌پرداخت")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    prep = commands.add_parser("prepare", help="تقسیم اکسل به بسته‌های حداکثر ۳۰تایی")
+    prep.add_argument("input", type=Path)
+    prep.add_argument("--out", type=Path, default=Path("work"))
+    prep.add_argument("--batch-size", type=int, default=30)
+
+    combine = commands.add_parser("merge", help="تجمیع خروجی بسته‌ها")
+    combine.add_argument("--work", type=Path, default=Path("work"))
+    combine.add_argument("--output", type=Path, default=Path("نتیجه_نهایی.xlsx"))
+
+    args = parser.parse_args()
+    if args.command == "prepare":
+        prepare(args.input, args.out, args.batch_size)
+    else:
+        merge(args.work, args.output)
+
+
+if __name__ == "__main__":
+    main()
