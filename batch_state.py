@@ -64,16 +64,33 @@ def transition_batch(
     with sqlite3.connect(database, timeout=30) as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT status FROM batches WHERE batch_no=?", (batch_no,)
+            "SELECT status, input_file FROM batches WHERE batch_no=?", (batch_no,)
         ).fetchone()
         if row is None:
             raise KeyError(f"بسته {batch_no} پیدا نشد.")
-        current = row[0]
+        current, input_file = row
         if current not in ALLOWED_TRANSITIONS:
             raise ValueError(f"وضعیت فعلی بسته نامعتبر است: {current}")
+        if new_status == "uploaded" and current == "ready":
+            unfinished = db.execute(
+                "SELECT batch_no, status FROM batches "
+                "WHERE batch_no < ? AND status != ? "
+                "ORDER BY batch_no LIMIT 1",
+                (batch_no, "saved"),
+            ).fetchone()
+            if unfinished is not None:
+                raise RuntimeError(
+                    f"ترتیب پردازش رعایت نشده است؛ بسته {unfinished[0]} "
+                    f"هنوز تکمیل نشده (وضعیت: {unfinished[1]})."
+                )
+
         if current == "uncertain" and not confirmed:
             raise RuntimeError(
                 "وضعیت پرتال مبهم است؛ قبل از ادامه باید وضعیت واقعی بررسی و تأیید شود."
+            )
+        if new_status == "saved" and output_file.name != input_file:
+            raise ValueError(
+                f"نام خروجی باید دقیقاً با نام بسته ورودی یکسان باشد: {input_file}"
             )
         if new_status not in ALLOWED_TRANSITIONS[current]:
             raise RuntimeError(
