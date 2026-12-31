@@ -79,7 +79,7 @@ def prepare(source_file: Path, work: Path, batch_size: int = 30) -> None:
         target.append(list(header))
         for row in rows:
             target.append(list(row))
-        target.save(batch_dir / filename)
+        output.save(batch_dir / filename)
 
         db.execute(
             """INSERT INTO batches
