@@ -36,11 +36,17 @@ def connect(work: Path) -> sqlite3.Connection:
     return db
 
 
-def prepare(source_file: Path, work: Path, batch_size: int = 30) -> None:
+def default_work_dir(source_file: Path) -> Path:
+    """Create a dedicated results folder beside the original workbook."""
+    return source_file.resolve().parent / f"{source_file.stem}_نتایج_استعلام"
+
+
+def prepare(source_file: Path, work: Path | None = None, batch_size: int = 30) -> None:
     if not 1 <= batch_size <= 30:
         raise ValueError("اندازه بسته باید بین ۱ تا ۳۰ باشد.")
     if not source_file.is_file():
         raise FileNotFoundError(source_file)
+    work = work or default_work_dir(source_file)
 
     workbook = load_workbook(source_file, read_only=True, data_only=True)
     sheet = workbook[workbook.sheetnames[0]]
@@ -110,7 +116,8 @@ def prepare(source_file: Path, work: Path, batch_size: int = 30) -> None:
     print("این مرحله فقط فایل‌ها را آماده کرده و چیزی به پرتال ارسال نمی‌کند.")
 
 
-def merge(work: Path, output_file: Path) -> None:
+def merge(work: Path, output_file: Path | None = None) -> None:
+    output_file = output_file or (work / "نتیجه_نهایی.xlsx")
     output_dir = work / "outputs"
     files = sorted(output_dir.glob("batch_*.xlsx"))
     if not files:
@@ -169,7 +176,10 @@ def main() -> None:
 
     prep = commands.add_parser("prepare", help="تقسیم اکسل به بسته‌های حداکثر ۳۰تایی")
     prep.add_argument("input", type=Path)
-    prep.add_argument("--out", type=Path, default=Path("work"))
+    prep.add_argument(
+        "--out", type=Path, default=None,
+        help="پوشه نتایج؛ در حالت پیش‌فرض کنار فایل ورودی ساخته می‌شود."
+    )
     prep.add_argument("--batch-size", type=int, default=30)
 
     state = commands.add_parser("status", help="نمایش وضعیت بسته‌ها")
@@ -177,7 +187,10 @@ def main() -> None:
 
     combine = commands.add_parser("merge", help="تجمیع خروجی بسته‌ها")
     combine.add_argument("--work", type=Path, default=Path("work"))
-    combine.add_argument("--output", type=Path, default=Path("نتیجه_نهایی.xlsx"))
+    combine.add_argument(
+        "--output", type=Path, default=None,
+        help="مسیر فایل نهایی؛ در حالت پیش‌فرض داخل پوشه نتایج ذخیره می‌شود."
+    )
 
     args = parser.parse_args()
     if args.command == "prepare":
