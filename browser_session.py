@@ -9,14 +9,13 @@ PROFILE_DIR = Path.home() / "AppData" / "Local" / "BepardakhtCardInquiry" / "bro
 
 
 def inspect_logged_in_page(page) -> None:
-    """Print UI structure without reading field values or submitting anything."""
+    """Print limited structural metadata without exposing URLs or field values."""
     print("\\n--- وضعیت صفحه ---")
-    print(f"عنوان: {page.title()}")
-    print(f"نشانی فعلی: {page.url}")
+    print(f"عنوان صفحه: {page.title()}")
 
     controls = page.locator("input, select, textarea, button")
     count = min(controls.count(), 100)
-    print(f"\\nکنترل‌های قابل مشاهده (حداکثر ۱۰۰ مورد): {count}")
+    print(f"\\nتعداد کنترل‌های قابل مشاهده (حداکثر ۱۰۰ مورد): {count}")
     for index in range(count):
         item = controls.nth(index)
         try:
@@ -27,11 +26,10 @@ def inspect_logged_in_page(page) -> None:
             name = item.get_attribute("name") or ""
             placeholder = item.get_attribute("placeholder") or ""
             aria = item.get_attribute("aria-label") or ""
-            label = (item.inner_text(timeout=500) if tag == "button" else "") or ""
             print(
                 f"{index + 1}. tag={tag!r} type={kind!r} "
                 f"name={name!r} placeholder={placeholder!r} "
-                f"aria-label={aria!r} text={label.strip()[:100]!r}"
+                f"aria-label={aria!r}"
             )
         except Exception:
             continue
@@ -54,7 +52,7 @@ def main() -> None:
         page.goto(PORTAL_URL, wait_until="domcontentloaded", timeout=60000)
         input(
             "\\nپس از ورود دستی به پرتال و باز کردن صفحه «استعلام نام دارنده کارت»، "
-            "در همین پنجره Enter بزنید تا مشخصات ظاهری کنترل‌ها خوانده شود..."
+            "در همین پنجره Enter بزنید تا مشخصات ساختاری کنترل‌ها خوانده شود..."
         )
         inspect_logged_in_page(page)
         input("\\nبرای بستن مرورگر Enter بزنید...")
