@@ -10,7 +10,7 @@ PROFILE_DIR = Path.home() / "AppData" / "Local" / "BepardakhtCardInquiry" / "bro
 
 def inspect_logged_in_page(page) -> None:
     """Print limited structural metadata without exposing URLs or field values."""
-    print("\\n--- وضعیت صفحه ---")
+    print("\n--- وضعیت صفحه ---")
     print(f"عنوان صفحه: {page.title()}")
 
     controls = page.locator("input, select, textarea, button")
@@ -51,11 +51,11 @@ def main() -> None:
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(PORTAL_URL, wait_until="domcontentloaded", timeout=60000)
         input(
-            "\\nپس از ورود دستی به پرتال و باز کردن صفحه «استعلام نام دارنده کارت»، "
+            "\nپس از ورود دستی به پرتال و باز کردن صفحه «استعلام نام دارنده کارت»، "
             "در همین پنجره Enter بزنید تا مشخصات ساختاری کنترل‌ها خوانده شود..."
         )
         inspect_logged_in_page(page)
-        input("\\nبرای بستن مرورگر Enter بزنید...")
+        input("\nبرای بستن مرورگر Enter بزنید...")
         context.close()
 
 
