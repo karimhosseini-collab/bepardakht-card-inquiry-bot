@@ -158,6 +158,7 @@ def show_status(work: Path) -> None:
     print(f"بارگذاری‌شده: {counts.get('uploaded', 0):,}")
     print(f"در انتظار گزارش: {counts.get('waiting', 0):,}")
     print(f"گزارش آماده: {counts.get('report_ready', 0):,}")
+    print(f"وضعیت نامشخص؛ نیازمند بررسی پرتال: {counts.get('uncertain', 0):,}")
     print(f"خروجی ذخیره‌شده: {counts.get('saved', 0):,}")
     print(f"خطا: {counts.get('error', 0):,}")
 
