@@ -109,5 +109,32 @@ class BatchStateTests(unittest.TestCase):
                 transition_batch(database, 1, "saved", output_file=output)
 
 
+    def test_resume_helper_never_recommends_duplicate_upload(self):
+        from batch_state import next_batch_action
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.xlsx"
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.append(["شماره پیگیری"])
+            sheet.append(["REF-1"])
+            workbook.save(source)
+            work = root / "work"
+            prepare(source, work)
+            database = work / "state.sqlite3"
+
+            self.assertEqual(
+                next_batch_action(database),
+                {"batch_no": 1, "status": "ready", "action": "upload"},
+            )
+            transition_batch(database, 1, "uploaded")
+            self.assertEqual(next_batch_action(database)["action"], "wait_for_report")
+            transition_batch(database, 1, "waiting")
+            self.assertEqual(next_batch_action(database)["action"], "wait_for_report")
+            transition_batch(database, 1, "uncertain")
+            self.assertEqual(next_batch_action(database)["action"], "inspect_portal")
+
+
 if __name__ == "__main__":
     unittest.main()
