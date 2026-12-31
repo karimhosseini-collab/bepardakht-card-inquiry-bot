@@ -15,7 +15,7 @@ def inspect_logged_in_page(page) -> None:
 
     controls = page.locator("input, select, textarea, button")
     count = min(controls.count(), 100)
-    print(f"\\nتعداد کنترل‌های قابل مشاهده (حداکثر ۱۰۰ مورد): {count}")
+    print(f"\nتعداد کنترل‌های قابل مشاهده (حداکثر ۱۰۰ مورد): {count}")
     for index in range(count):
         item = controls.nth(index)
         try:
