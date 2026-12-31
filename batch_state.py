@@ -111,3 +111,32 @@ def transition_batch(
         )
         db.commit()
         return new_status
+
+
+def next_batch_action(database: Path) -> dict[str, object]:
+    """Describe the only safe action for the earliest unfinished batch.
+
+    This is a read-only recovery helper: it never uploads, retries, or changes state.
+    """
+    actions = {
+        "ready": "upload",
+        "uploaded": "wait_for_report",
+        "waiting": "wait_for_report",
+        "report_ready": "download_report",
+        "uncertain": "inspect_portal",
+        "error": "stop_on_error",
+    }
+    with sqlite3.connect(database, timeout=30) as db:
+        row = db.execute(
+            "SELECT batch_no, status FROM batches "
+            "WHERE status != ? ORDER BY batch_no LIMIT 1",
+            ("saved",),
+        ).fetchone()
+    if row is None:
+        return {"batch_no": None, "status": "complete", "action": "complete"}
+    batch_no, status = row
+    return {
+        "batch_no": batch_no,
+        "status": status,
+        "action": actions[status],
+    }
