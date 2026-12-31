@@ -43,7 +43,7 @@ class BatchStateTests(unittest.TestCase):
             transition_batch(database, 1, "waiting")
             transition_batch(database, 1, "report_ready")
 
-            output = root / "result.xlsx"
+            output = root / "batch_000001.xlsx"
             workbook = Workbook()
             workbook.active.append(["شماره پیگیری", "نتیجه"])
             workbook.active.append(["REF-1", "نام دارنده"])
