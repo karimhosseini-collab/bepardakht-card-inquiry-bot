@@ -18,14 +18,20 @@ python -m pip install -r requirements.txt
 
 ## تقسیم فایل
 ```bash
-python main.py prepare "input.xlsx" --out work
+python main.py prepare "input.xlsx"
 ```
-بسته‌ها در `work/batches` و وضعیت‌ها در `work/state.sqlite3` ذخیره می‌شوند.
+در حالت پیش‌فرض، پوشه‌ای با نام `input_نتایج_استعلام` کنار فایل اصلی ساخته می‌شود. ساختار آن:
+- `batches/`: فایل‌های ورودی ۳۰تایی
+- `outputs/`: فایل‌های خروجی متناظر پرتال
+- `state.sqlite3`: وضعیت و پیشرفت هر بسته
+- `نتیجه_نهایی.xlsx`: فایل تجمیعی نهایی
+
+برای انتخاب پوشه دلخواه می‌توان از `--out` استفاده کرد.
 
 ## تجمیع خروجی
-فایل‌های خروجی معتبر را در `work/outputs` قرار دهید:
+فایل‌های خروجی معتبر در پوشه `outputs` داخل پوشه نتایج قرار می‌گیرند؛ فایل نهایی به‌صورت پیش‌فرض در ریشه همان پوشه ذخیره می‌شود.
 ```bash
-python main.py merge --work work --output "نتیجه_نهایی.xlsx"
+python main.py merge --work "input_نتایج_استعلام"
 ```
 
 ## اصول ایمنی
