@@ -142,6 +142,26 @@ def merge(work: Path, output_file: Path) -> None:
     print(f"فایل نهایی: {output_file}")
 
 
+def show_status(work: Path) -> None:
+    db_path = work / "state.sqlite3"
+    if not db_path.is_file():
+        raise FileNotFoundError(f"فایل وضعیت پیدا نشد: {db_path}")
+    db = sqlite3.connect(db_path)
+    rows = db.execute(
+        "SELECT status, COUNT(*) FROM batches GROUP BY status ORDER BY status"
+    ).fetchall()
+    total = db.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
+    db.close()
+    counts = dict(rows)
+    print(f"کل بسته‌های آماده‌شده: {total:,}")
+    print(f"آماده: {counts.get('ready', 0):,}")
+    print(f"بارگذاری‌شده: {counts.get('uploaded', 0):,}")
+    print(f"در انتظار گزارش: {counts.get('waiting', 0):,}")
+    print(f"گزارش آماده: {counts.get('report_ready', 0):,}")
+    print(f"خروجی ذخیره‌شده: {counts.get('saved', 0):,}")
+    print(f"خطا: {counts.get('error', 0):,}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ابزار آماده‌سازی فایل‌های بات به‌پرداخت")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -151,6 +171,9 @@ def main() -> None:
     prep.add_argument("--out", type=Path, default=Path("work"))
     prep.add_argument("--batch-size", type=int, default=30)
 
+    state = commands.add_parser("status", help="نمایش وضعیت بسته‌ها")
+    state.add_argument("--work", type=Path, default=Path("work"))
+
     combine = commands.add_parser("merge", help="تجمیع خروجی بسته‌ها")
     combine.add_argument("--work", type=Path, default=Path("work"))
     combine.add_argument("--output", type=Path, default=Path("نتیجه_نهایی.xlsx"))
@@ -158,8 +181,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.input, args.out, args.batch_size)
-    else:
+    elif args.command == "merge":
         merge(args.work, args.output)
+    else:
+        show_status(args.work)
 
 
 if __name__ == "__main__":
