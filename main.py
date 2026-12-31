@@ -7,6 +7,8 @@ from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 
+from batch_state import _validate_output
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
     batch_no INTEGER PRIMARY KEY,
@@ -117,11 +119,35 @@ def prepare(source_file: Path, work: Path | None = None, batch_size: int = 30) -
 
 
 def merge(work: Path, output_file: Path | None = None) -> None:
+    """Merge only batches explicitly marked saved with a valid recorded output."""
     output_file = output_file or (work / "نتیجه_نهایی.xlsx")
-    output_dir = work / "outputs"
-    files = sorted(output_dir.glob("batch_*.xlsx"))
-    if not files:
-        raise FileNotFoundError(f"هیچ فایل خروجی در {output_dir} یافت نشد.")
+    db_path = work / "state.sqlite3"
+    if not db_path.is_file():
+        raise FileNotFoundError(f"فایل وضعیت پیدا نشد: {db_path}")
+
+    with sqlite3.connect(db_path) as db:
+        rows = db.execute(
+            """SELECT batch_no, input_file, output_file
+               FROM batches WHERE status=? ORDER BY batch_no""",
+            ("saved",),
+        ).fetchall()
+
+    if not rows:
+        raise FileNotFoundError("هیچ بسته‌ای با وضعیت ذخیره‌شده و تأییدشده وجود ندارد.")
+
+    approved_files: list[Path] = []
+    for batch_no, input_file, recorded_output in rows:
+        if not recorded_output:
+            raise ValueError(f"مسیر خروجی بسته {batch_no} در بانک وضعیت ثبت نشده است.")
+        path = Path(recorded_output)
+        if path.name != input_file:
+            raise ValueError(
+                f"نام خروجی بسته {batch_no} با نام فایل ورودی آن یکسان نیست."
+            )
+        if not path.is_absolute():
+            path = work / path
+        _validate_output(path)
+        approved_files.append(path)
 
     result = Workbook()
     target = result.active
@@ -129,22 +155,24 @@ def merge(work: Path, output_file: Path | None = None) -> None:
     header_written = False
     row_count = 0
 
-    for path in files:
+    for path in approved_files:
         workbook = load_workbook(path, read_only=True, data_only=True)
-        sheet = workbook[workbook.sheetnames[0]]
-        for index, row in enumerate(sheet.iter_rows(values_only=True)):
-            if index == 0:
-                if not header_written:
-                    target.append(list(row))
-                    header_written = True
-                continue
-            target.append(list(row))
-            row_count += 1
-        workbook.close()
+        try:
+            sheet = workbook[workbook.sheetnames[0]]
+            for index, row in enumerate(sheet.iter_rows(values_only=True)):
+                if index == 0:
+                    if not header_written:
+                        target.append(list(row))
+                        header_written = True
+                    continue
+                target.append(list(row))
+                row_count += 1
+        finally:
+            workbook.close()
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
     result.save(output_file)
-    print(f"تعداد فایل‌های تجمیع‌شده: {len(files):,}")
+    print(f"تعداد بسته‌های تأییدشده تجمیع‌شده: {len(approved_files):,}")
     print(f"تعداد ردیف‌های داده: {row_count:,}")
     print(f"فایل نهایی: {output_file}")
 
