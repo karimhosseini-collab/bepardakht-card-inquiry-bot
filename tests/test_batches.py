@@ -4,7 +4,7 @@ from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 
-from main import prepare, merge, connect
+from main import prepare, merge, connect, default_work_dir
 
 
 class BatchPreparationTests(unittest.TestCase):
@@ -49,6 +49,29 @@ class BatchPreparationTests(unittest.TestCase):
             wb.save(source)
             with self.assertRaises(ValueError):
                 prepare(source, root / "work", 31)
+
+    def test_default_results_folder_is_created_beside_input_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "استعلام_نمونه.xlsx"
+            wb = Workbook()
+            ws = wb.active
+            ws.append(["شماره پیگیری"])
+            for number in range(1, 101):
+                ws.append([f"REF-{number}"])
+            wb.save(source)
+
+            expected = root / "استعلام_نمونه_نتایج_استعلام"
+            self.assertEqual(default_work_dir(source), expected)
+            prepare(source)
+
+            batches = sorted((expected / "batches").glob("*.xlsx"))
+            self.assertEqual(len(batches), 4)
+            self.assertTrue((expected / "state.sqlite3").is_file())
+            self.assertEqual(
+                [load_workbook(p, read_only=True).active.max_row - 1 for p in batches],
+                [30, 30, 30, 10],
+            )
 
 
 class MergeTests(unittest.TestCase):
