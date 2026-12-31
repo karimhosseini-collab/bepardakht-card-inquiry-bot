@@ -63,5 +63,51 @@ class BatchStateTests(unittest.TestCase):
                 transition_batch(database, 1, "report_ready")
 
 
+    def test_later_batch_cannot_upload_before_previous_batch_is_saved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.xlsx"
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.append(["شماره پیگیری"])
+            for number in range(1, 32):
+                sheet.append([f"REF-{number}"])
+            workbook.save(source)
+            work = root / "work"
+            prepare(source, work)
+            database = work / "state.sqlite3"
+
+            with self.assertRaises(RuntimeError):
+                transition_batch(database, 2, "uploaded")
+
+            transition_batch(database, 1, "uploaded")
+            transition_batch(database, 1, "waiting")
+            transition_batch(database, 1, "report_ready")
+            output = root / "batch_000001.xlsx"
+            result = Workbook()
+            result.active.append(["شماره پیگیری", "نتیجه"])
+            result.active.append(["REF-1", "تأیید"])
+            result.save(output)
+            transition_batch(database, 1, "saved", output_file=output)
+
+            self.assertEqual(transition_batch(database, 2, "uploaded"), "uploaded")
+
+    def test_saved_rejects_output_with_different_filename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = self.make_batch(root)
+            transition_batch(database, 1, "uploaded")
+            transition_batch(database, 1, "waiting")
+            transition_batch(database, 1, "report_ready")
+            output = root / "wrong_name.xlsx"
+            workbook = Workbook()
+            workbook.active.append(["شماره پیگیری", "نتیجه"])
+            workbook.active.append(["REF-1", "تأیید"])
+            workbook.save(output)
+
+            with self.assertRaises(ValueError):
+                transition_batch(database, 1, "saved", output_file=output)
+
+
 if __name__ == "__main__":
     unittest.main()
